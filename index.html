@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pythonブロックエディタ</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      overflow: hidden;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      background: #f4f6f8;
+      color: #222;
+    }
+
+    .app {
+      display: grid;
+      grid-template-columns: 220px minmax(430px, 1fr) 390px;
+      width: 100%;
+      height: 100vh;
+      min-width: 950px;
+      overflow: hidden;
+    }
+
+    .sidebar, .workspace, .code-pane {
+      height: 100vh;
+      overflow: auto;
+      padding: 14px;
+    }
+
+    .sidebar, .code-pane { background: #fff; }
+    .sidebar { border-right: 1px solid #ddd; }
+    .code-pane { border-left: 1px solid #ddd; }
+
+    h1 {
+      margin: 0 0 12px;
+      font-size: 17px;
+    }
+
+    .palette-block {
+      margin-bottom: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid #cfd6df;
+      background: #fbfcfd;
+      cursor: grab;
+      user-select: none;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.05);
+    }
+
+    .palette-block:hover {
+      background: #f0f5ff;
+      border-color: #8aa6ff;
+    }
+
+    .palette-title {
+      font-weight: 700;
+      margin-bottom: 3px;
+      font-size: 13px;
+    }
+
+    .palette-example {
+      font-family: Consolas, Menlo, "Courier New", monospace;
+      font-size: 13px;
+      color: #333;
+      white-space: pre-line;
+      line-height: 1.35;
+    }
+
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    button {
+      padding: 6px 10px;
+      border: 1px solid #bbb;
+      border-radius: 7px;
+      background: #fff;
+      cursor: pointer;
+      user-select: none;
+    }
+
+    button:hover { background: #eee; }
+
+    .hint {
+      color: #666;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .param-output-wrap {
+      display: none;
+      flex-basis: 100%;
+      align-items: center;
+      gap: 6px;
+      margin-top: 2px;
+    }
+
+    .param-output-wrap.visible { display: flex; }
+
+    .param-label {
+      flex: 0 0 auto;
+      color: #666;
+      font-size: 13px;
+    }
+
+    .param-output {
+      flex: 1;
+      min-width: 220px;
+      padding: 6px 8px;
+      border: 1px solid #c6ccd4;
+      border-radius: 7px;
+      background: #fff;
+      font-family: Consolas, Menlo, "Courier New", monospace;
+      font-size: 13px;
+    }
+
+    .program-card {
+      padding: 12px;
+      border: 1px solid #cfd6df;
+      border-radius: 10px;
+      background: #fff;
+      transition: 0.15s;
+    }
+
+    .program-card.active {
+      border-color: #4f7cff;
+      background: #f7faff;
+    }
+
+    .program-title {
+      font-weight: 700;
+      margin-bottom: 8px;
+      font-size: 14px;
+    }
+
+    .drop-zone {
+      min-height: 34px;
+      padding: 4px 6px;
+      border-radius: 7px;
+      border: 1px dashed #cfd6df;
+      background: #fbfcfd;
+      transition: 0.15s;
+    }
+
+    .drop-zone.empty::before {
+      content: "# ここに文をドロップ";
+      color: #9aa3ad;
+      font-family: Consolas, Menlo, "Courier New", monospace;
+      font-size: 13px;
+    }
+
+    .drop-zone.active {
+      border-color: #4f7cff;
+      background: #f0f5ff;
+    }
+
+    .block {
+      margin: 4px 0;
+      border-radius: 7px;
+      border: 1px solid #d4dae2;
+      overflow: hidden;
+      background: #fff;
+      font-family: Consolas, Menlo, "Courier New", monospace;
+      font-size: 14px;
+    }
+
+    .block.dragging-source { opacity: 0.35; }
+
+    .block-header {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      padding: 4px 6px;
+      min-height: 32px;
+      white-space: nowrap;
+    }
+
+    .block-assign .block-header {
+      background: #fff7e8;
+      border-left: 4px solid #f39c12;
+    }
+
+    .block-if .block-header {
+      background: #eef5ff;
+      border-left: 4px solid #3b82f6;
+    }
+
+    .block-ifelse .block-header {
+      background: #f3efff;
+      border-left: 4px solid #8b5cf6;
+    }
+
+    .drag-handle {
+      width: 18px;
+      height: 22px;
+      display: grid;
+      place-items: center;
+      border-radius: 4px;
+      background: rgba(255,255,255,0.78);
+      cursor: grab;
+      user-select: none;
+      font-weight: 700;
+      color: #667085;
+      flex: 0 0 auto;
+      font-family: system-ui, sans-serif;
+      line-height: 1;
+    }
+
+    .keyword {
+      font-weight: 700;
+      color: #7c3aed;
+    }
+
+    .colon {
+      font-weight: 700;
+      color: #1f2937;
+      margin-left: -2px;
+    }
+
+    .else-badge {
+      margin-left: 4px;
+      padding: 1px 5px;
+      border-radius: 999px;
+      background: #ede9fe;
+      color: #6d28d9;
+      font-family: system-ui, sans-serif;
+      font-size: 11px;
+      font-weight: 700;
+    }
+
+    .code-input {
+      flex: 1;
+      min-width: 72px;
+      height: 24px;
+      padding: 2px 5px;
+      border: 1px solid #c6ccd4;
+      border-radius: 4px;
+      font-family: Consolas, Menlo, "Courier New", monospace;
+      font-size: 14px;
+      background: #fff;
+    }
+
+    .assign-input { min-width: 160px; }
+    .condition-input { min-width: 110px; }
+
+    .delete-block {
+      border: none;
+      background: rgba(255,255,255,0.75);
+      padding: 1px 6px;
+      border-radius: 4px;
+      color: #a33;
+      font-weight: 700;
+      flex: 0 0 auto;
+      font-family: system-ui, sans-serif;
+    }
+
+    .delete-block:hover { background: #ffe3e3; }
+
+    .block-body {
+      padding: 4px 6px 6px 26px;
+      background: #fff;
+    }
+
+    .body-label, .else-label {
+      margin: 3px 0;
+      font-family: Consolas, Menlo, "Courier New", monospace;
+      font-size: 13px;
+      color: #667085;
+    }
+
+    .else-label {
+      margin-top: 6px;
+      color: #7c3aed;
+      font-weight: 700;
+    }
+
+    .nested-zone { margin-left: 14px; }
+
+    .insert-marker {
+      height: 3px;
+      margin: 3px 0;
+      border-radius: 999px;
+      background: #4f7cff;
+    }
+
+    .drag-ghost {
+      position: fixed;
+      left: 0;
+      top: 0;
+      z-index: 9999;
+      pointer-events: none;
+      opacity: 0.9;
+      transform: rotate(1deg);
+      width: 280px;
+      max-width: 38vw;
+    }
+
+    pre {
+      margin: 0;
+      min-height: 220px;
+      max-height: calc(100vh - 112px);
+      padding: 12px;
+      border-radius: 10px;
+      background: #111827;
+      color: #e5e7eb;
+      overflow: auto;
+      font-family: Consolas, Menlo, "Courier New", monospace;
+      font-size: 14px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+    }
+
+    .small-note {
+      margin-top: 10px;
+      color: #666;
+      font-size: 13px;
+      line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar">
+      <h1>Pythonブロック</h1>
+
+      <div class="palette-block" data-type="assign">
+        <div class="palette-title">代入文</div>
+        <div class="palette-example">x = 0</div>
+      </div>
+
+      <div class="palette-block" data-type="if">
+        <div class="palette-title">if文</div>
+        <div class="palette-example">if x &gt; 0:
+    pass</div>
+      </div>
+
+      <div class="palette-block" data-type="ifelse">
+        <div class="palette-title">if-else文</div>
+        <div class="palette-example">if x &gt; 0:
+    pass
+else:
+    pass</div>
+      </div>
+    </aside>
+
+    <main class="workspace">
+      <div class="toolbar">
+        <button id="clearButton">全て削除</button>
+        <button id="copyButton">コードをコピー</button>
+        <button id="paramButton">状態パラメータ出力</button>
+        <span class="hint">左の部品はクリックで追加。ドラッグでも配置できます。配置済みの文は「⋮」で移動。</span>
+        <div id="paramOutputWrap" class="param-output-wrap">
+          <span class="param-label">URLパラメータ</span>
+          <input id="paramOutput" class="param-output" type="text" readonly placeholder="ここに ?p=... が出ます" />
+        </div>
+      </div>
+
+      <section id="programCard" class="program-card">
+        <div class="program-title">プログラム</div>
+        <div id="rootZone" class="drop-zone empty" data-zone="root"></div>
+      </section>
+    </main>
+
+    <aside class="code-pane">
+      <h1>生成されたPythonコード</h1>
+      <pre id="codeOutput"></pre>
+      <div class="small-note">
+        空のifブロックには、自動で <code>pass</code> を入れます。<br>
+        入力欄を書き換えるとコードも更新されます。
+      </div>
+    </aside>
+  </div>
+
+  <script>
+(() => {
+  // 同じHTML内に古いscriptが残っていても、最後に読まれたこの版だけを有効にする。
+  if (window.__pythonBlockEditorAbortController) {
+    window.__pythonBlockEditorAbortController.abort();
+  }
+  const controller = new AbortController();
+  const signal = controller.signal;
+  window.__pythonBlockEditorAbortController = controller;
+
+  const programCard = document.getElementById("programCard");
+  const rootZone = document.getElementById("rootZone");
+  const codeOutput = document.getElementById("codeOutput");
+  const clearButton = document.getElementById("clearButton");
+  const copyButton = document.getElementById("copyButton");
+  const paramButton = document.getElementById("paramButton");
+  const paramOutputWrap = document.getElementById("paramOutputWrap");
+  const paramOutput = document.getElementById("paramOutput");
+
+  let nextId = 1;
+  let drag = null;
+  let skipNextPaletteClick = false;
+
+  const marker = document.createElement("div");
+  marker.className = "insert-marker";
+
+  init();
+
+  function init() {
+    // capture段階で拾い、古いscriptが付けたmousedown/clickへ届かせない。
+    document.addEventListener("mousedown", onDocumentMouseDownCapture, { capture: true, signal });
+    document.addEventListener("click", onDocumentClickCapture, { capture: true, signal });
+
+    clearButton.addEventListener("click", clearProgram, { signal });
+    copyButton.addEventListener("click", copyCode, { signal });
+    paramButton.addEventListener("click", outputStateParam, { signal });
+
+    restoreProgramFromUrl();
+    updateCode();
+  }
+
+  function onDocumentMouseDownCapture(event) {
+    if (event.button !== 0) return;
+
+    const deleteButton = event.target.closest(".delete-block");
+    if (deleteButton) return;
+
+    const input = event.target.closest("input, textarea, button");
+    if (input && !event.target.closest(".palette-block")) return;
+
+    const handle = event.target.closest(".drag-handle");
+    if (handle) {
+      const block = handle.closest(".block");
+      if (!block) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      beginBlockMouse(block, event);
+      return;
+    }
+
+    const palette = event.target.closest(".palette-block");
+    if (palette) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      beginPaletteMouse(palette, event);
+    }
+  }
+
+  function onDocumentClickCapture(event) {
+    // パレットのクリック追加はmouseup側で行う。ここでは古いclickリスナーを確実に止める。
+    if (event.target.closest(".palette-block")) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      skipNextPaletteClick = false;
+    }
+  }
+
+  function clearProgram() {
+    rootZone.innerHTML = "";
+    updateCode();
+  }
+
+  async function copyCode() {
+    try {
+      await navigator.clipboard.writeText(codeOutput.textContent);
+      copyButton.textContent = "コピーしました";
+      setTimeout(() => copyButton.textContent = "コードをコピー", 1000);
+    } catch (error) {
+      alert("コピーできませんでした。右側のコードを選択してコピーしてください。");
+    }
+  }
+
+  async function outputStateParam() {
+    const encoded = encodeProgram(serializeZone(rootZone));
+    const param = `?p=${encoded}`;
+
+    paramOutput.value = param;
+    paramOutputWrap.classList.add("visible");
+    paramOutput.focus();
+    paramOutput.select();
+
+    try {
+      await navigator.clipboard.writeText(param);
+      paramButton.textContent = "パラメータをコピーしました";
+      setTimeout(() => paramButton.textContent = "状態パラメータ出力", 1200);
+    } catch (error) {
+      paramButton.textContent = "パラメータを出力しました";
+      setTimeout(() => paramButton.textContent = "状態パラメータ出力", 1200);
+    }
+  }
+
+  function restoreProgramFromUrl() {
+    const params = new URLSearchParams(window.location.search);
+    const encoded = params.get("p") || params.get("program");
+    if (!encoded) return;
+
+    try {
+      const data = decodeProgram(encoded);
+      if (!Array.isArray(data)) throw new Error("program data must be an array");
+
+      rootZone.innerHTML = "";
+      appendSerializedBlocks(rootZone, data);
+    } catch (error) {
+      console.warn("URLパラメータからプログラムを復元できませんでした。", error);
+      alert("URLパラメータからプログラムを復元できませんでした。");
+    }
+  }
+
+  function serializeZone(zone) {
+    return [...zone.children]
+      .filter(child => child.classList.contains("block"))
+      .map(serializeBlock);
+  }
+
+  function serializeBlock(block) {
+    const type = normalizeType(block.dataset.type);
+
+    if (type === "assign") {
+      return {
+        type,
+        text: block.querySelector(".assign-input").value
+      };
+    }
+
+    if (type === "if" || type === "ifelse") {
+      const result = {
+        type,
+        condition: block.querySelector(".condition-input").value,
+        then: serializeZone(block.querySelector('[data-zone="then"]'))
+      };
+
+      if (type === "ifelse") {
+        result.else = serializeZone(block.querySelector('[data-zone="else"]'));
+      }
+
+      return result;
+    }
+
+    return { type };
+  }
+
+  function appendSerializedBlocks(zone, items) {
+    for (const item of items) {
+      if (!item || typeof item !== "object") continue;
+
+      const type = normalizeType(item.type);
+      if (!["assign", "if", "ifelse"].includes(type)) continue;
+
+      const initialText = type === "assign"
+        ? item.text
+        : item.condition;
+      const block = createBlock(type, typeof initialText === "string" ? initialText : null);
+      zone.appendChild(block);
+
+      if (type === "if" || type === "ifelse") {
+        const thenZone = block.querySelector('[data-zone="then"]');
+        appendSerializedBlocks(thenZone, Array.isArray(item.then) ? item.then : []);
+      }
+
+      if (type === "ifelse") {
+        const elseZone = block.querySelector('[data-zone="else"]');
+        appendSerializedBlocks(elseZone, Array.isArray(item.else) ? item.else : []);
+      }
+    }
+  }
+
+  function encodeProgram(data) {
+    const json = JSON.stringify(data);
+    const bytes = new TextEncoder().encode(json);
+    let binary = "";
+    for (const byte of bytes) binary += String.fromCharCode(byte);
+    return btoa(binary)
+      .replace(/\+/g, "-")
+      .replace(/\//g, "_")
+      .replace(/=+$/g, "");
+  }
+
+  function decodeProgram(encoded) {
+    const base64 = encoded
+      .replace(/-/g, "+")
+      .replace(/_/g, "/");
+    const padded = base64 + "=".repeat((4 - base64.length % 4) % 4);
+    const binary = atob(padded);
+    const bytes = Uint8Array.from(binary, char => char.charCodeAt(0));
+    const json = new TextDecoder().decode(bytes);
+    return JSON.parse(json);
+  }
+
+  function beginPaletteMouse(item, event) {
+    startMouseAction({
+      kind: "palette",
+      type: normalizeType(item.dataset.type),
+      block: null,
+      ghostSource: item,
+      ghost: null,
+      startX: event.clientX,
+      startY: event.clientY,
+      offsetX: 18,
+      offsetY: 18,
+      moved: false,
+      inserted: false,
+      targetZone: null
+    });
+  }
+
+  function beginBlockMouse(block, event) {
+    const rect = block.getBoundingClientRect();
+    block.classList.add("dragging-source");
+
+    startMouseAction({
+      kind: "block",
+      type: normalizeType(block.dataset.type),
+      block,
+      ghostSource: block,
+      ghost: null,
+      startX: event.clientX,
+      startY: event.clientY,
+      offsetX: event.clientX - rect.left,
+      offsetY: event.clientY - rect.top,
+      moved: false,
+      inserted: false,
+      targetZone: null
+    });
+  }
+
+  function startMouseAction(state) {
+    cleanupDrag();
+    drag = state;
+    document.addEventListener("mousemove", onMouseMove, { signal });
+    document.addEventListener("mouseup", onMouseUp, { once: true, signal });
+  }
+
+  function onMouseMove(event) {
+    if (!drag) return;
+
+    const distance = Math.hypot(event.clientX - drag.startX, event.clientY - drag.startY);
+    if (!drag.moved && distance > 4) {
+      drag.moved = true;
+      drag.ghost = createGhost(drag.ghostSource);
+      document.body.appendChild(drag.ghost);
+      if (drag.kind === "palette") skipNextPaletteClick = true;
+    }
+
+    if (!drag.moved) return;
+
+    event.preventDefault();
+    moveGhost(event.clientX, event.clientY);
+    updateTarget(event.clientX, event.clientY);
+  }
+
+  function onMouseUp(event) {
+    if (!drag || drag.inserted) return;
+
+    if (drag.kind === "palette" && !drag.moved) {
+      insertBlock(rootZone, createBlock(drag.type));
+      drag.inserted = true;
+      cleanupDrag();
+      updateCode();
+      return;
+    }
+
+    if (drag.kind === "block" && !drag.moved) {
+      cleanupDrag();
+      updateCode();
+      return;
+    }
+
+    event.preventDefault();
+    updateTarget(event.clientX, event.clientY);
+
+    const zone = drag.targetZone;
+    if (zone) {
+      const block = drag.kind === "palette" ? createBlock(drag.type) : drag.block;
+      insertBlock(zone, block);
+      drag.inserted = true;
+    }
+
+    cleanupDrag();
+    updateCode();
+  }
+
+  function insertBlock(zone, block) {
+    if (marker.parentElement === zone) {
+      zone.insertBefore(block, marker);
+    } else {
+      zone.appendChild(block);
+    }
+  }
+
+  function createGhost(source) {
+    const ghost = source.cloneNode(true);
+    ghost.classList.add("drag-ghost");
+    const rect = source.getBoundingClientRect();
+    ghost.style.width = rect.width + "px";
+    return ghost;
+  }
+
+  function moveGhost(x, y) {
+    if (!drag || !drag.ghost) return;
+    drag.ghost.style.left = x - drag.offsetX + "px";
+    drag.ghost.style.top = y - drag.offsetY + "px";
+  }
+
+  function updateTarget(x, y) {
+    if (!drag) return;
+
+    clearActive();
+    removeMarkerOnly();
+
+    const zone = findZoneAt(x, y);
+    if (!zone || isInvalidZone(zone)) {
+      drag.targetZone = null;
+      return;
+    }
+
+    drag.targetZone = zone;
+    zone.classList.add("active");
+    if (zone === rootZone) programCard.classList.add("active");
+
+    const before = findBlockAfterY(zone, y);
+    if (before) {
+      zone.insertBefore(marker, before);
+    } else {
+      zone.appendChild(marker);
+    }
+  }
+
+  function findZoneAt(x, y) {
+    const element = document.elementFromPoint(x, y);
+    if (!element) return null;
+
+    const zone = element.closest(".drop-zone");
+    if (zone) return zone;
+
+    if (element.closest("#programCard")) return rootZone;
+
+    return null;
+  }
+
+  function isInvalidZone(zone) {
+    if (!drag || drag.kind !== "block") return false;
+    return drag.block.contains(zone);
+  }
+
+  function findBlockAfterY(zone, y) {
+    const blocks = [...zone.children].filter(child => {
+      return child.classList.contains("block") && !child.classList.contains("dragging-source");
+    });
+
+    let candidate = null;
+    let candidateOffset = Number.NEGATIVE_INFINITY;
+
+    for (const block of blocks) {
+      const rect = block.getBoundingClientRect();
+      const offset = y - rect.top - rect.height / 2;
+      if (offset < 0 && offset > candidateOffset) {
+        candidateOffset = offset;
+        candidate = block;
+      }
+    }
+
+    return candidate;
+  }
+
+  function cleanupDrag() {
+    document.removeEventListener("mousemove", onMouseMove);
+    removeMarkerOnly();
+    clearActive();
+    document.querySelectorAll(".drag-ghost").forEach(ghost => ghost.remove());
+    document.querySelectorAll(".dragging-source").forEach(block => block.classList.remove("dragging-source"));
+    drag = null;
+    updateEmptyStates();
+  }
+
+  function clearActive() {
+    document.querySelectorAll(".drop-zone.active").forEach(zone => zone.classList.remove("active"));
+    programCard.classList.remove("active");
+  }
+
+  function removeMarkerOnly() {
+    if (marker.parentElement) marker.parentElement.removeChild(marker);
+  }
+
+  function createBlock(type, initialText = null) {
+    type = normalizeType(type);
+
+    const block = document.createElement("div");
+    block.className = `block block-${type}`;
+    block.dataset.type = type;
+    block.dataset.id = String(nextId++);
+
+    const header = document.createElement("div");
+    header.className = "block-header";
+
+    const handle = document.createElement("div");
+    handle.className = "drag-handle";
+    handle.textContent = "⋮";
+    handle.title = "ドラッグして移動";
+    header.appendChild(handle);
+
+    if (type === "assign") {
+      const input = makeInput(initialText ?? "x = 0", "例: x = 0");
+      input.classList.add("assign-input");
+      header.appendChild(input);
+    }
+
+    if (type === "if") {
+      header.appendChild(makeCodeLabel("if", "keyword"));
+      const input = makeInput(initialText ?? "x > 0", "条件式");
+      input.classList.add("condition-input");
+      header.appendChild(input);
+      header.appendChild(makeCodeLabel(":", "colon"));
+    }
+
+    if (type === "ifelse") {
+      header.appendChild(makeCodeLabel("if", "keyword"));
+      const input = makeInput(initialText ?? "x > 0", "条件式");
+      input.classList.add("condition-input");
+      header.appendChild(input);
+      header.appendChild(makeCodeLabel(":", "colon"));
+      header.appendChild(makeCodeLabel("else付き", "else-badge"));
+    }
+
+    const deleteButton = document.createElement("button");
+    deleteButton.className = "delete-block";
+    deleteButton.textContent = "×";
+    deleteButton.title = "このブロックを削除";
+    deleteButton.addEventListener("mousedown", event => event.stopPropagation(), { signal });
+    deleteButton.addEventListener("click", () => {
+      block.remove();
+      updateCode();
+    }, { signal });
+    header.appendChild(deleteButton);
+    block.appendChild(header);
+
+    if (type === "if" || type === "ifelse") {
+      const body = document.createElement("div");
+      body.className = "block-body";
+
+      body.appendChild(makeDropZone("then"));
+
+      if (type === "ifelse") {
+        body.appendChild(makeBodyLabel("else:", "else-label"));
+        body.appendChild(makeDropZone("else"));
+      }
+
+      block.appendChild(body);
+    }
+
+    block.querySelectorAll("input").forEach(input => {
+      input.addEventListener("input", updateCode, { signal });
+      input.addEventListener("mousedown", event => event.stopPropagation(), { signal });
+    });
+
+    return block;
+  }
+
+  function normalizeType(type) {
+    if (type === "if-else") return "ifelse";
+    return type;
+  }
+
+  function makeDropZone(name) {
+    const zone = document.createElement("div");
+    zone.className = "drop-zone empty nested-zone";
+    zone.dataset.zone = name;
+    return zone;
+  }
+
+  function makeBodyLabel(text, className) {
+    const label = document.createElement("div");
+    label.className = className;
+    label.textContent = text;
+    return label;
+  }
+
+  function makeCodeLabel(text, className) {
+    const label = document.createElement("span");
+    label.className = className;
+    label.textContent = text;
+    return label;
+  }
+
+  function makeInput(value, placeholder) {
+    const input = document.createElement("input");
+    input.className = "code-input";
+    input.value = value;
+    input.placeholder = placeholder;
+    return input;
+  }
+
+  function updateEmptyStates() {
+    document.querySelectorAll(".drop-zone").forEach(zone => {
+      const hasBlock = [...zone.children].some(child => child.classList.contains("block"));
+      zone.classList.toggle("empty", !hasBlock);
+    });
+  }
+
+  function updateCode() {
+    const lines = generateLines(rootZone, 0);
+    codeOutput.textContent = lines.length
+      ? lines.join("\n")
+      : "# 左のブロックをクリックまたはドラッグすると、ここにPythonコードが生成されます。";
+    updateEmptyStates();
+  }
+
+  function generateLines(zone, indentLevel) {
+    const lines = [];
+    const blocks = [...zone.children].filter(child => child.classList.contains("block"));
+    for (const block of blocks) lines.push(...generateBlockLines(block, indentLevel));
+    return lines;
+  }
+
+  function generateBlockLines(block, indentLevel) {
+    const indent = "    ".repeat(indentLevel);
+    const type = normalizeType(block.dataset.type);
+
+    if (type === "assign") {
+      const text = block.querySelector(".assign-input").value.trim() || "x = 0";
+      return [indent + text];
+    }
+
+    if (type === "ifelse") {
+      const condition = block.querySelector(".condition-input").value.trim() || "条件";
+      const thenZone = block.querySelector('[data-zone="then"]');
+      const elseZone = block.querySelector('[data-zone="else"]');
+      const thenLines = generateLines(thenZone, indentLevel + 1);
+      const elseLines = generateLines(elseZone, indentLevel + 1);
+      return [
+        indent + `if ${condition}:`,
+        ...(thenLines.length ? thenLines : [indent + "    pass"]),
+        indent + "else:",
+        ...(elseLines.length ? elseLines : [indent + "    pass"])
+      ];
+    }
+
+    if (type === "if") {
+      const condition = block.querySelector(".condition-input").value.trim() || "条件";
+      const thenZone = block.querySelector('[data-zone="then"]');
+      const bodyLines = generateLines(thenZone, indentLevel + 1);
+      return [
+        indent + `if ${condition}:`,
+        ...(bodyLines.length ? bodyLines : [indent + "    pass"])
+      ];
+    }
+
+    return [];
+  }
+})();
+</script>
+</body>
+</html>
