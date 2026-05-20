@@ -509,9 +509,19 @@ else:
   }
 
   function serializeZone(zone) {
+    if (!zone) return [];
     return [...zone.children]
       .filter(child => child.classList.contains("block"))
       .map(serializeBlock);
+  }
+
+  function getDirectDropZone(block, name) {
+    const body = [...block.children].find(child => child.classList.contains("block-body"));
+    if (!body) return null;
+
+    return [...body.children].find(child => {
+      return child.classList.contains("drop-zone") && child.dataset.zone === name;
+    }) || null;
   }
 
   function serializeBlock(block) {
@@ -528,11 +538,11 @@ else:
       const result = {
         type,
         condition: block.querySelector(".condition-input").value,
-        then: serializeZone(block.querySelector('[data-zone="then"]'))
+        then: serializeZone(getDirectDropZone(block, "then"))
       };
 
       if (type === "ifelse") {
-        result.else = serializeZone(block.querySelector('[data-zone="else"]'));
+        result.else = serializeZone(getDirectDropZone(block, "else"));
       }
 
       return result;
@@ -542,6 +552,7 @@ else:
   }
 
   function appendSerializedBlocks(zone, items) {
+    if (!zone) return;
     for (const item of items) {
       if (!item || typeof item !== "object") continue;
 
@@ -555,12 +566,12 @@ else:
       zone.appendChild(block);
 
       if (type === "if" || type === "ifelse") {
-        const thenZone = block.querySelector('[data-zone="then"]');
+        const thenZone = getDirectDropZone(block, "then");
         appendSerializedBlocks(thenZone, Array.isArray(item.then) ? item.then : []);
       }
 
       if (type === "ifelse") {
-        const elseZone = block.querySelector('[data-zone="else"]');
+        const elseZone = getDirectDropZone(block, "else");
         appendSerializedBlocks(elseZone, Array.isArray(item.else) ? item.else : []);
       }
     }
@@ -908,6 +919,7 @@ else:
 
   function generateLines(zone, indentLevel) {
     const lines = [];
+    if (!zone) return lines;
     const blocks = [...zone.children].filter(child => child.classList.contains("block"));
     for (const block of blocks) lines.push(...generateBlockLines(block, indentLevel));
     return lines;
@@ -924,8 +936,8 @@ else:
 
     if (type === "ifelse") {
       const condition = block.querySelector(".condition-input").value.trim() || "条件";
-      const thenZone = block.querySelector('[data-zone="then"]');
-      const elseZone = block.querySelector('[data-zone="else"]');
+      const thenZone = getDirectDropZone(block, "then");
+      const elseZone = getDirectDropZone(block, "else");
       const thenLines = generateLines(thenZone, indentLevel + 1);
       const elseLines = generateLines(elseZone, indentLevel + 1);
       return [
@@ -938,7 +950,7 @@ else:
 
     if (type === "if") {
       const condition = block.querySelector(".condition-input").value.trim() || "条件";
-      const thenZone = block.querySelector('[data-zone="then"]');
+      const thenZone = getDirectDropZone(block, "then");
       const bodyLines = generateLines(thenZone, indentLevel + 1);
       return [
         indent + `if ${condition}:`,
