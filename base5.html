@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>5進数</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --ink: #10204a;
+      --muted: #526071;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", "Noto Sans JP", sans-serif;
+      background: radial-gradient(circle at top, #ffffff 0%, var(--bg) 68%);
+      color: var(--ink);
+    }
+
+    .wrap {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 24px 18px 34px;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 16px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(40px, 6vw, 72px);
+      letter-spacing: .12em;
+      line-height: 1.1;
+    }
+
+    .subtitle {
+      margin-top: 10px;
+      display: inline-block;
+      color: var(--muted);
+      font-size: clamp(15px, 2vw, 21px);
+      font-weight: 800;
+      background: linear-gradient(transparent 62%, #fde68a 62%);
+      padding: 0 8px 3px;
+    }
+
+    .board {
+      background: rgba(255,255,255,.9);
+      border: 1px solid #dbe4f0;
+      border-radius: 28px;
+      box-shadow: 0 18px 50px rgba(15, 23, 42, .09);
+      padding: 18px 16px 24px;
+    }
+
+    .gear-area {
+      overflow-x: auto;
+      padding: 4px 0 10px;
+    }
+
+    svg {
+      display: block;
+      min-width: 1060px;
+      width: 100%;
+      height: auto;
+    }
+
+    .gear-hit { cursor: pointer; }
+
+    .gear-hit:hover .gear-outline {
+      filter: drop-shadow(0 0 10px rgba(37, 99, 235, .28));
+    }
+
+    .connector {
+      stroke: #94a3b8;
+      stroke-width: 10;
+      stroke-linecap: round;
+      stroke-dasharray: 8 10;
+    }
+
+    .gear-outline {
+      fill: none;
+      stroke-width: 4;
+      transition: filter .2s ease;
+    }
+
+    .segment {
+      stroke: rgba(255,255,255,.96);
+      stroke-width: 4;
+    }
+
+    .segment-boundary {
+      stroke: rgba(15,23,42,.36);
+      stroke-width: 2.5;
+      stroke-linecap: round;
+    }
+
+    .hub-outer {
+      fill: #d1d5db;
+      stroke: #64748b;
+      stroke-width: 3;
+    }
+
+    .hub-inner {
+      fill: #fff;
+      stroke: #334155;
+      stroke-width: 3;
+    }
+
+    .digit {
+      font-size: 30px;
+      font-weight: 950;
+      fill: #111827;
+      text-anchor: middle;
+      dominant-baseline: middle;
+      pointer-events: none;
+      paint-order: stroke;
+      stroke: rgba(255,255,255,.92);
+      stroke-width: 4px;
+      stroke-linejoin: round;
+    }
+
+    .current-window {
+      fill: #fff;
+      stroke-width: 3;
+      filter: drop-shadow(0 4px 8px rgba(15,23,42,.13));
+    }
+
+    .current-caption {
+      font-size: 13px;
+      font-weight: 850;
+      text-anchor: middle;
+      fill: #475569;
+    }
+
+    .current-number {
+      font-size: 32px;
+      font-weight: 1000;
+      text-anchor: middle;
+      dominant-baseline: middle;
+    }
+
+    .pointer {
+      fill: #111827;
+      opacity: .9;
+    }
+
+    .controls {
+      display: flex;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      margin-top: 12px;
+    }
+
+    button {
+      border: 0;
+      border-radius: 999px;
+      padding: 12px 24px;
+      font-size: 17px;
+      font-weight: 850;
+      background: #475569;
+      color: white;
+      cursor: pointer;
+      box-shadow: 0 8px 18px rgba(71, 85, 105, .18);
+    }
+
+    button:disabled {
+      opacity: .5;
+      cursor: not-allowed;
+    }
+
+    .status {
+      margin-top: 18px;
+      text-align: center;
+      font-size: clamp(22px, 3vw, 34px);
+      font-weight: 950;
+      color: #334155;
+      min-height: 1.6em;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .base-mark {
+      font-size: .6em;
+      font-weight: 900;
+      color: #2563eb;
+      margin-left: 2px;
+    }
+
+    @media (max-width: 820px) {
+      .board { padding: 14px 10px 20px; }
+      button { font-size: 15px; padding: 10px 18px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <h1>５進数</h1>
+      <div class="subtitle">下側の基準位置に来た数字を読み取ります</div>
+    </header>
+
+    <main class="board">
+      <div class="gear-area">
+        <svg viewBox="0 0 1160 365" role="img" aria-label="5進数の歯車">
+          <line class="connector" x1="240" y1="205" x2="320" y2="205" />
+          <line class="connector" x1="456" y1="205" x2="525" y2="205" />
+          <line class="connector" x1="646" y1="205" x2="710" y2="205" />
+          <line class="connector" x1="815" y1="205" x2="878" y2="205" />
+
+          <g id="gear0" class="gear-hit" transform="translate(150 205)"></g>
+          <g id="gear1" class="gear-hit" transform="translate(380 205)"></g>
+          <g id="gear2" class="gear-hit" transform="translate(590 205)"></g>
+          <g id="gear3" class="gear-hit" transform="translate(765 205)"></g>
+          <g id="gear4" class="gear-hit" transform="translate(940 205)"></g>
+        </svg>
+      </div>
+
+      <div class="controls">
+        <button id="reset">リセット</button>
+      </div>
+
+      <div class="status" id="status"></div>
+    </main>
+  </div>
+
+  <script>
+    const BASE = 5;
+    const DIGITS = 5;
+    const MAX_TICKS = BASE ** DIGITS;
+
+    const gears = [
+      { id: 'gear0', place: 625, r: 105, color: '#8b5cf6', light: '#ede9fe' },
+      { id: 'gear1', place: 125, r: 82,  color: '#2563eb', light: '#dbeafe' },
+      { id: 'gear2', place: 25,  r: 66,  color: '#16a34a', light: '#dcfce7' },
+      { id: 'gear3', place: 5,   r: 52,  color: '#f97316', light: '#ffedd5' },
+      { id: 'gear4', place: 1,   r: 42,  color: '#e11d48', light: '#ffe4e6' }
+    ];
+
+    const palettes = [
+      ['#ede9fe','#ddd6fe','#c4b5fd','#a78bfa','#8b5cf6'],
+      ['#dbeafe','#bfdbfe','#93c5fd','#60a5fa','#2563eb'],
+      ['#dcfce7','#bbf7d0','#86efac','#4ade80','#16a34a'],
+      ['#ffedd5','#fed7aa','#fdba74','#fb923c','#f97316'],
+      ['#ffe4e6','#fecdd3','#fda4af','#fb7185','#e11d48']
+    ];
+
+    const state = {
+      ticks: 0,
+      animating: false
+    };
+
+    const status = document.getElementById('status');
+    const resetButton = document.getElementById('reset');
+
+    function mod(n, m) {
+      return ((n % m) + m) % m;
+    }
+
+    function el(name, attrs = {}) {
+      const node = document.createElementNS('http://www.w3.org/2000/svg', name);
+      Object.entries(attrs).forEach(([k, v]) => node.setAttribute(k, v));
+      return node;
+    }
+
+    function polar(r, deg) {
+      const rad = (deg - 90) * Math.PI / 180;
+      return [Math.cos(rad) * r, Math.sin(rad) * r];
+    }
+
+    function sectorPath(innerR, outerR, startDeg, endDeg) {
+      const [x1, y1] = polar(outerR, startDeg);
+      const [x2, y2] = polar(outerR, endDeg);
+      const [x3, y3] = polar(innerR, endDeg);
+      const [x4, y4] = polar(innerR, startDeg);
+      const large = endDeg - startDeg > 180 ? 1 : 0;
+      return `M ${x1} ${y1} A ${outerR} ${outerR} 0 ${large} 1 ${x2} ${y2} L ${x3} ${y3} A ${innerR} ${innerR} 0 ${large} 0 ${x4} ${y4} Z`;
+    }
+
+    function gearPath(teeth, innerR, outerR) {
+      const pts = [];
+      for (let i = 0; i < teeth * 2; i++) {
+        const a = -Math.PI / 2 + i * Math.PI * 2 / (teeth * 2);
+        const r = i % 2 === 0 ? outerR : innerR;
+        pts.push(`${Math.cos(a) * r},${Math.sin(a) * r}`);
+      }
+      return pts.join(' ');
+    }
+
+    function drawGear(g, index) {
+      const root = document.getElementById(g.id);
+      root.innerHTML = '';
+
+      const wy = -g.r - 38;
+      root.appendChild(el('rect', {
+        x: -32,
+        y: wy - 26,
+        width: 64,
+        height: 50,
+        rx: 14,
+        class: 'current-window',
+        stroke: g.color
+      }));
+
+      const cap = el('text', {
+        x: 0,
+        y: wy - 9,
+        class: 'current-caption'
+      });
+      cap.textContent = '現在';
+      root.appendChild(cap);
+
+      const num = el('text', {
+        id: `currentNumber${index}`,
+        x: 0,
+        y: wy + 15,
+        class: 'current-number',
+        fill: g.color
+      });
+      num.textContent = '0';
+      root.appendChild(num);
+
+      root.appendChild(el('polygon', {
+        points: `0,${g.r + 8} -13,${g.r + 31} 13,${g.r + 31}`,
+        class: 'pointer'
+      }));
+
+      const rotator = el('g', { id: `rotator${index}` });
+
+      rotator.appendChild(el('polygon', {
+        points: gearPath(20, g.r * .88, g.r),
+        fill: g.light,
+        stroke: g.color,
+        class: 'gear-outline'
+      }));
+
+      const innerR = Math.max(18, g.r * .25);
+      const outerR = g.r * .84;
+
+      for (let d = 0; d < BASE; d++) {
+        const center = 180 + d * 72;
+        rotator.appendChild(el('path', {
+          d: sectorPath(innerR, outerR, center - 36, center + 36),
+          fill: palettes[index][d],
+          class: 'segment'
+        }));
+
+        const [tx, ty] = polar(g.r * .58, center);
+        const t = el('text', {
+          x: tx,
+          y: ty,
+          class: 'digit',
+          transform: `rotate(${center + 180} ${tx} ${ty})`
+        });
+        t.textContent = d;
+        rotator.appendChild(t);
+      }
+
+      for (let b = 0; b < BASE; b++) {
+        const deg = 144 + b * 72;
+        const [x1, y1] = polar(innerR, deg);
+        const [x2, y2] = polar(outerR, deg);
+        rotator.appendChild(el('line', {
+          x1, y1, x2, y2,
+          class: 'segment-boundary'
+        }));
+      }
+
+      rotator.appendChild(el('circle', {
+        cx: 0,
+        cy: 0,
+        r: Math.max(13, g.r * .16),
+        class: 'hub-outer'
+      }));
+      rotator.appendChild(el('circle', {
+        cx: 0,
+        cy: 0,
+        r: Math.max(7, g.r * .09),
+        class: 'hub-inner'
+      }));
+
+      root.appendChild(rotator);
+      root.addEventListener('click', () => advanceGear(index));
+    }
+
+    function easeInOut(t) {
+      return t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    }
+
+    function ticksToDigits(ticks) {
+      const normalized = mod(Math.round(ticks), MAX_TICKS);
+      return gears.map(g => Math.floor(normalized / g.place) % BASE);
+    }
+
+    function ticksToAngles(ticks) {
+      return gears.map(g => -72 * (ticks / g.place));
+    }
+
+    function renderByTicks(ticks) {
+      const angles = ticksToAngles(ticks);
+      angles.forEach((deg, i) => {
+        document.getElementById(`rotator${i}`).setAttribute('transform', `rotate(${deg})`);
+      });
+
+      const digits = ticksToDigits(ticks);
+      digits.forEach((d, i) => {
+        const n = document.getElementById(`currentNumber${i}`);
+        if (n) n.textContent = d;
+      });
+
+      const base5 = digits.join('');
+      const decimal = digits.reduce((sum, d, i) => sum + d * gears[i].place, 0);
+      status.innerHTML = `${base5}<span class="base-mark">(5)</span> = ${decimal}<span class="base-mark">(10)</span>`;
+    }
+
+    function animateTicks(fromTicks, toTicks) {
+      if (state.animating) return;
+      state.animating = true;
+      resetButton.disabled = true;
+
+      const start = performance.now();
+      const delta = toTicks - fromTicks;
+      const duration = Math.min(1500, 520 + Math.abs(delta) * 10);
+
+      function frame(now) {
+        const p = Math.min(1, (now - start) / duration);
+        const e = easeInOut(p);
+        const currentTicks = fromTicks + delta * e;
+        renderByTicks(currentTicks);
+
+        if (p < 1) {
+          requestAnimationFrame(frame);
+        } else {
+          state.ticks = mod(Math.round(toTicks), MAX_TICKS);
+          renderByTicks(state.ticks);
+          state.animating = false;
+          resetButton.disabled = false;
+        }
+      }
+      requestAnimationFrame(frame);
+    }
+
+    function advanceGear(index) {
+      if (state.animating) return;
+      const step = gears[index].place;
+      animateTicks(state.ticks, state.ticks + step);
+    }
+
+    function reset() {
+      state.animating = false;
+      resetButton.disabled = false;
+      state.ticks = 0;
+      renderByTicks(state.ticks);
+    }
+
+    gears.forEach(drawGear);
+    renderByTicks(state.ticks);
+    resetButton.addEventListener('click', reset);
+  </script>
+</body>
+</html>
